@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trail Angels: Time-Bin Catch</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap');
+
+        :root {
+            --sky-top: #84dcc6;
+            --sky-bottom: #a5ffd6;
+            --forest-floor: #386641;
+            --wood: #603808;
+            --wood-light: #8c5717;
+            --bin-fast: #a7c957;    
+            --bin-slow: #f2a65a;    
+            --bin-century: #bc4749; 
+            --white: #fdfcdc;
+            --text-dark: #203a25;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'Nunito', sans-serif;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            color: var(--text-dark);
+            touch-action: none; 
+        }
+
+        header {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .score-board, .lives-board {
+            background: rgba(255, 255, 255, 0.85);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            border: 3px solid var(--forest-floor);
+            color: var(--forest-floor);
+        }
+
+        #game-area {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .falling-item {
+            position: absolute;
+            width: 75px;
+            height: 75px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 70%);
+            border-radius: 50%;
+            cursor: grab;
+            transform: translate(-50%, -50%);
+            transition: transform 0.1s;
+            z-index: 5;
+            padding: 10px;
+        }
+
+        .falling-item svg {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.2));
+        }
+
+        .falling-item:active, .falling-item.dragging {
+            cursor: grabbing;
+            transform: translate(-50%, -50%) scale(1.3);
+            z-index: 100;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,255,255,0.4) 70%);
+        }
+
+        .floating-text {
+            position: absolute;
+            font-weight: 900;
+            font-size: 1.2rem;
+            color: var(--forest-floor);
+            text-shadow: 2px 2px 0 var(--white);
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            z-index: 20;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-50px) scale(1.2); opacity: 0; }
+        }
+
+        #bins-area {
+            height: 180px;
+            background: var(--forest-floor);
+            position: relative;
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            padding: 0 10px 20px 10px;
+            box-shadow: inset 0 15px 15px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        #bins-area::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: 0;
+            width: 100%;
+            height: 20px;
+            background: radial-gradient(ellipse at bottom, var(--forest-floor) 50%, transparent 50%);
+            background-size: 40px 20px;
+            background-repeat: repeat-x;
+        }
+
+        .bin {
+            width: 30%;
+            max-width: 130px;
+            height: 130px;
+            border-radius: 10px 10px 5px 5px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 10px 0 rgba(0,0,0,0.3), inset 0 15px 0 rgba(255,255,255,0.2);
+            transition: transform 0.2s, filter 0.2s;
+            position: relative;
+        }
+
+        .bin.hover {
+            transform: scale(1.05) translateY(-5px);
+            filter: brightness(1.2);
+        }
+
+        .bin[data-type="fast"] { background: var(--bin-fast); border: 3px solid #7a9c3b; }
+        .bin[data-type="slow"] { background: var(--bin-slow); border: 3px solid #c97f37; }
+        .bin[data-type="century"] { background: var(--bin-century); border: 3px solid #8a3436; }
+
+        .bin-label {
+            color: var(--white);
+            font-weight: 900;
+            font-size: 1.1rem;
+            text-align: center;
+            text-shadow: 2px 2px 0 rgba(0,0,0,0.3);
+            line-height: 1.2;
+        }
+        
+        .bin-subtext {
+            font-size: 0.8rem;
+            opacity: 0.9;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .modal {
+            background: var(--white);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            width: 90%;
+            max-width: 450px;
+            border: 8px solid var(--wood);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transform: translateY(30px);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+
+        .modal::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            border: 2px solid var(--wood-light);
+            border-radius: 7px;
+            pointer-events: none;
+        }
+
+        .overlay.active .modal {
+            transform: translateY(0);
+        }
+
+        .modal h1 {
+            color: var(--forest-floor);
+            margin-top: 0;
+            font-size: 2rem;
+            text-transform: uppercase;
+        }
+
+        .modal p {
+            font-size: 1.1rem;
+            line-height: 1.5;
+            margin-bottom: 25px;
+        }
+
+        .btn {
+            background: var(--forest-floor);
+            color: var(--white);
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #203a25;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #203a25;
+        }
+
+        .modal.error h1 {
+            color: var(--bin-century);
+        }
+        
+        .modal-icon {
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 15px auto;
+        }
+
+        .modal-icon svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.2));
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="score-board">Score: <span id="score">0</span></div>
+        <div class="lives-board">Lives: <span id="lives">❤️❤️❤️</span></div>
+    </header>
+
+    <div id="game-area"></div>
+
+    <div id="bins-area">
+        <div class="bin" data-type="fast">
+            <span class="bin-label">FAST<br><span class="bin-subtext">(Months)</span></span>
+        </div>
+        <div class="bin" data-type="slow">
+            <span class="bin-label">SLOW<br><span class="bin-subtext">(10-20 Yrs)</span></span>
+        </div>
+        <div class="bin" data-type="century">
+            <span class="bin-label">CENTURIES<br><span class="bin-subtext">(200+ Yrs)</span></span>
+        </div>
+    </div>
+
+    <div class="overlay active" id="start-menu">
+        <div class="modal">
+            <h1>Trail Angels</h1>
+            <p>Help clean the Padule di Fucecchio forest!<br><br>
+               <strong>Drag the falling trash</strong> into the correct bin based on how long it takes to decompose.<br><br>
+               🌿 <strong>Protect Wildlife:</strong> Let leaves and frogs safely hit the forest floor! Do not throw them away.
+            </p>
+            <button class="btn" onclick="startGame()">Start Cleaning</button>
+        </div>
+    </div>
+
+    <div class="overlay" id="fact-menu">
+        <div class="modal error">
+            <h1 id="fact-title">Oops!</h1>
+            <div class="modal-icon" id="fact-icon"></div>
+            <p id="fact-desc">Fact goes here.</p>
+            <button class="btn" onclick="resumeGame()">I Understand</button>
+        </div>
+    </div>
+
+    <div class="overlay" id="game-over-menu">
+        <div class="modal">
+            <h1>Game Over</h1>
+            <p>You protected the trails for as long as you could!<br><br>
+               <strong>Final Score: <span id="final-score">0</span></strong>
+            </p>
+            <button class="btn" onclick="location.reload()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Custom SVGs ---
+        const SVGS = {
+            apple: `<svg viewBox="0 0 100 100"><path d="M50 15 Q55 5 65 10" fill="none" stroke="#583101" stroke-width="4" stroke-linecap="round"/><path fill="#E63946" d="M30 15 C 30 15, 50 5, 70 15 C 75 25, 70 35, 50 35 C 30 35, 25 25, 30 15 Z"/><path fill="#F1FAEE" d="M40 30 C 45 30, 48 70, 40 70 C 50 65, 60 65, 60 70 C 52 70, 55 30, 60 30 C 50 35, 40 35, 40 30 Z"/><path fill="#E63946" d="M40 70 C 30 75, 30 85, 50 85 C 70 85, 70 75, 60 70 C 50 75, 40 75, 40 70 Z"/><ellipse cx="46" cy="45" rx="2" ry="4" fill="#1D3557"/><ellipse cx="54" cy="55" rx="2" ry="4" fill="#1D3557"/></svg>`,
+            cig: `<svg viewBox="0 0 100 100"><g transform="rotate(30 50 50)"><rect x="20" y="40" width="40" height="20" fill="#EAEAEA"/><rect x="60" y="40" width="25" height="20" fill="#E76F51"/><path d="M20 40 L10 45 L20 60 Z" fill="#999"/><line x1="25" y1="40" x2="25" y2="60" stroke="#CCC" stroke-width="2"/></g></svg>`,
+            bag: `<svg viewBox="0 0 100 100"><path fill="#CAF0F8" opacity="0.85" d="M25 40 L20 85 C20 90 25 95 50 95 C75 95 80 90 80 85 L75 40 Z"/><path fill="none" stroke="#CAF0F8" stroke-width="8" d="M35 40 C35 20 45 20 45 40 M65 40 C65 20 55 20 55 40"/></svg>`,
+            bottle: `<svg viewBox="0 0 100 100"><rect x="35" y="30" width="30" height="60" rx="5" fill="#90E0EF" opacity="0.6"/><rect x="40" y="15" width="20" height="15" fill="#90E0EF" opacity="0.6"/><rect x="42" y="10" width="16" height="6" fill="#0077B6" rx="2"/><rect x="35" y="50" width="30" height="20" fill="#0077B6" opacity="0.8"/><path fill="rgba(255,255,255,0.4)" d="M40 35 L40 85 L45 85 L45 35 Z"/></svg>`,
+            frog: `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="60" rx="30" ry="20" fill="#588157"/><circle cx="35" cy="40" r="12" fill="#588157"/><circle cx="65" cy="40" r="12" fill="#588157"/><circle cx="35" cy="40" r="5" fill="#FFF"/><circle cx="65" cy="40" r="5" fill="#FFF"/><circle cx="35" cy="40" r="2" fill="#000"/><circle cx="65" cy="40" r="2" fill="#000"/><path d="M20 60 C5 60 5 80 25 80" fill="none" stroke="#588157" stroke-width="8" stroke-linecap="round"/><path d="M80 60 C95 60 95 80 75 80" fill="none" stroke="#588157" stroke-width="8" stroke-linecap="round"/></svg>`,
+            leaf: `<svg viewBox="0 0 100 100"><path fill="#A3B18A" d="M50 10 C 80 40, 80 70, 50 90 C 20 70, 20 40, 50 10 Z"/><line x1="50" y1="10" x2="50" y2="90" stroke="#344E41" stroke-width="3"/></svg>`
+        };
+
+        // --- Game Data ---
+        const ITEMS_DATA = [
+            // Trash
+            { id: 'apple', svg: SVGS.apple, type: 'trash', bin: 'fast', fact: 'Even though an apple core is natural, it takes 1-2 months to break down. It attracts animals to human paths, changing their diet!' },
+            { id: 'cig', svg: SVGS.cig, type: 'trash', bin: 'slow', fact: 'Cigarette filters are made of plastic. They leak toxic chemicals into the soil for 10 years!' },
+            { id: 'bag', svg: SVGS.bag, type: 'trash', bin: 'slow', fact: 'A plastic bag takes 20 years to decompose and can easily suffocate local wildlife.' },
+            { id: 'bottle', svg: SVGS.bottle, type: 'trash', bin: 'century', fact: 'Plastic bottles take 450 years to decompose. Every piece of plastic ever made still exists today!' },
+            // Nature
+            { id: 'frog', svg: SVGS.frog, type: 'nature', bin: null, fact: 'Watch out! That is local wildlife. Never put frogs in the recycling bins!' },
+            { id: 'leaf', svg: SVGS.leaf, type: 'nature', bin: null, fact: 'Leaves belong on the forest floor. They decompose naturally and nourish the soil.' }
+        ];
+
+        // --- Game State ---
+        let state = {
+            score: 0,
+            lives: 3,
+            isPaused: true,
+            fallSpeed: 1.5, 
+            spawnRate: 2500, 
+            lastSpawn: 0,
+            activeItems: [],
+            draggedItem: null
+        };
+
+        const DOM = {
+            gameArea: document.getElementById('game-area'),
+            score: document.getElementById('score'),
+            lives: document.getElementById('lives'),
+            startMenu: document.getElementById('start-menu'),
+            factMenu: document.getElementById('fact-menu'),
+            gameOverMenu: document.getElementById('game-over-menu'),
+            bins: document.querySelectorAll('.bin')
+        };
+
+        // --- Core Loop ---
+        function gameLoop(timestamp) {
+            if (!state.isPaused) {
+                if (timestamp - state.lastSpawn > state.spawnRate) {
+                    spawnItem();
+                    state.lastSpawn = timestamp;
+                    if (state.spawnRate > 1000) state.spawnRate -= 20;
+                    if (state.fallSpeed < 4) state.fallSpeed += 0.05;
+                }
+
+                for (let i = state.activeItems.length - 1; i >= 0; i--) {
+                    let itemObj = state.activeItems[i];
+                    
+                    if (itemObj === state.draggedItem) continue;
+
+                    itemObj.y += state.fallSpeed;
+                    itemObj.el.style.top = itemObj.y + 'px';
+
+                    if (itemObj.y > DOM.gameArea.offsetHeight + 35) {
+                        handleFloorCollision(itemObj, i);
+                    }
+                }
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Mechanics ---
+        function spawnItem() {
+            const data = ITEMS_DATA[Math.floor(Math.random() * ITEMS_DATA.length)];
+            const el = document.createElement('div');
+            el.className = 'falling-item';
+            el.innerHTML = data.svg;
+            
+            const startX = (Math.random() * 80) + 10;
+            el.style.left = startX + '%';
+            el.style.top = '-50px';
+
+            DOM.gameArea.appendChild(el);
+
+            const itemObj = { el, data, x: startX, y: -50 };
+            state.activeItems.push(itemObj);
+
+            const startDrag = (e) => handleDragStart(e, itemObj);
+            el.addEventListener('mousedown', startDrag);
+            el.addEventListener('touchstart', startDrag, {passive: false});
+        }
+
+        // --- Drag & Drop Interaction ---
+        function handleDragStart(e, itemObj) {
+            if (state.isPaused) return;
+            e.preventDefault(); 
+            
+            state.draggedItem = itemObj;
+            itemObj.el.classList.add('dragging');
+
+            const moveDrag = (ev) => handleDragMove(ev);
+            const endDrag = (ev) => handleDragEnd(ev);
+
+            document.addEventListener('mousemove', moveDrag);
+            document.addEventListener('touchmove', moveDrag, {passive: false});
+            
+            document.addEventListener('mouseup', endDrag, {once: true});
+            document.addEventListener('touchend', endDrag, {once: true});
+        }
+
+        function handleDragMove(e) {
+            if (!state.draggedItem || state.isPaused) return;
+            e.preventDefault();
+
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            state.draggedItem.el.style.left = clientX + 'px';
+            state.draggedItem.el.style.top = clientY + 'px';
+
+            checkBinHover(clientX, clientY);
+        }
+
+        function handleDragEnd(e) {
+            if (!state.draggedItem) return;
+            
+            const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+            const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
+
+            state.draggedItem.el.classList.remove('dragging');
+            document.removeEventListener('mousemove', handleDragMove);
+            document.removeEventListener('touchmove', handleDragMove);
+
+            DOM.bins.forEach(b => b.classList.remove('hover'));
+
+            checkDrop(clientX, clientY);
+        }
+
+        function checkBinHover(x, y) {
+            DOM.bins.forEach(bin => {
+                const rect = bin.getBoundingClientRect();
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    bin.classList.add('hover');
+                } else {
+                    bin.classList.remove('hover');
+                }
+            });
+        }
+
+        function checkDrop(x, y) {
+            let droppedInBin = null;
+            
+            DOM.bins.forEach(bin => {
+                const rect = bin.getBoundingClientRect();
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    droppedInBin = bin.dataset.type;
+                }
+            });
+
+            const item = state.draggedItem;
+            state.draggedItem = null; 
+
+            if (droppedInBin) {
+                processBinDrop(item, droppedInBin, x, y);
+                removeItem(item);
+            } else {
+                item.y = y;
+                item.el.style.left = (x / window.innerWidth * 100) + '%';
+            }
+        }
+        
+        function processBinDrop(itemObj, binType, x, y) {
+            const data = itemObj.data;
+
+            if (data.type === 'nature') {
+                showFactMenu("Don't throw nature away!", data);
+                loseLife();
+            } 
+            else if (data.bin === binType) {
+                state.score += 10;
+                DOM.score.innerText = state.score;
+                showFloatingText("+10", x, y);
+            } 
+            else {
+                showFactMenu("Wrong Bin!", data);
+                loseLife();
+            }
+        }
+
+        function handleFloorCollision(itemObj, index) {
+            const data = itemObj.data;
+            removeItem(itemObj, index);
+
+            if (data.type === 'trash') {
+                showFactMenu("Don't let trash sit on the trail!", data);
+                loseLife();
+            } else {
+                state.score += 5;
+                DOM.score.innerText = state.score;
+            }
+        }
+
+        function removeItem(itemObj, index = -1) {
+            if (itemObj.el.parentNode) {
+                itemObj.el.parentNode.removeChild(itemObj.el);
+            }
+            if (index === -1) {
+                index = state.activeItems.indexOf(itemObj);
+            }
+            if (index > -1) {
+                state.activeItems.splice(index, 1);
+            }
+        }
+
+        function loseLife() {
+            state.lives--;
+            let hearts = "";
+            for(let i=0; i<state.lives; i++) hearts += "❤️";
+            for(let i=state.lives; i<3; i++) hearts += "🖤";
+            DOM.lives.innerText = hearts;
+
+            if (state.lives <= 0) {
+                setTimeout(endGame, 500);
+            }
+        }
+
+        function showFloatingText(text, x, y) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.innerText = text;
+            el.style.left = x + 'px';
+            el.style.top = y + 'px';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function startGame() {
+            DOM.startMenu.classList.remove('active');
+            state.isPaused = false;
+            state.lastSpawn = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function showFactMenu(title, data) {
+            state.isPaused = true; 
+            
+            document.getElementById('fact-title').innerText = title;
+            document.getElementById('fact-icon').innerHTML = data.svg;
+            
+            let extra = data.type === 'trash' ? `<br><br><strong>Decomposition Time:</strong> ${data.fact}` : `<br><br>${data.fact}`;
+            document.getElementById('fact-desc').innerHTML = extra;
+            
+            DOM.factMenu.classList.add('active');
+        }
+
+        function resumeGame() {
+            DOM.factMenu.classList.remove('active');
+            if (state.lives > 0) {
+                state.isPaused = false;
+                state.lastSpawn = performance.now(); 
+            } else {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            state.isPaused = true;
+            DOM.factMenu.classList.remove('active');
+            document.getElementById('final-score').innerText = state.score;
+            DOM.gameOverMenu.classList.add('active');
+        }
+
+    </script>
+</body>
+</html>
